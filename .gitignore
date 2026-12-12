@@ -1,0 +1,17 @@
+.venv/
+venv/
+.idea/
+.vscode/
+__pycache__/
+*.py[cod]
+
+data/
+*.csv
+*.txt
+*.safetensors
+*.bin
+*.pt
+ruroberta_qa/
+ruelectra_qa/
+qwen25_lora/
+qwen3_4b_lora/
