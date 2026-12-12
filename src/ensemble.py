@@ -1,7 +1,6 @@
 import argparse
 import re
 from pathlib import Path
-
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
@@ -10,7 +9,6 @@ from src.metrics import VERTICALS, eval_stepik_macro_f1
 
 
 def clean_span(text: str) -> str:
-    """Удаляет обрамляющие кавычки и висячую пунктуацию на конце фрагмента."""
     if text == "NONE":
         return "NONE"
     s = text.strip().strip('"').strip("'").strip()
@@ -31,13 +29,6 @@ def choose_span_3m(
     w_q3: float,
     vote_min_p: float = 0.35,
 ) -> str:
-    """
-    Выбирает итоговый текстовый фрагмент цены среди трёх моделей:
-    1. Защищает словесные числительные энкодера от переформулировки LLM в цифры.
-    2. Применяет голосование большинства ('2 против 1') среди активных моделей (P > vote_min_p).
-    3. Очищает граничные артефакты (лишняя точка в конце, мусорный предлог в начале).
-    4. При полном расхождении берёт вариант модели с наибольшей откалиброванной вероятностью.
-    """
     cands = []
     if w_qa > 0 and qa_sp != "NONE" and p_qa > vote_min_p:
         cands.append((qa_sp, p_qa, "qa"))
@@ -60,19 +51,16 @@ def choose_span_3m(
     if len(cands) == 1:
         return cands[0][0]
 
-    # 1. Защита словесных цен ("тысяч 5", "триста сорок тысяч") от переформулировки в цифры
     if w_qa > 0 and qa_sp != "NONE" and p_qa > vote_min_p and re.search(r"[а-яА-ЯёЁ]{3,}", qa_sp):
         other_digits = [s for s, _, src in cands if src != "qa" and re.fullmatch(r"[\d\s\.,]+", s)]
         if other_digits:
             return qa_sp
 
-    # 2. Голосование большинства ("2 против 1")
     spans_only = [c[0] for c in cands]
     for sp in spans_only:
         if spans_only.count(sp) >= 2:
             return sp
 
-    # 3. Чистка граничных артефактов
     for s, _, _ in cands:
         if s.endswith(".") and s[:-1] in spans_only:
             return s[:-1]
@@ -81,7 +69,6 @@ def choose_span_3m(
             if s_short != s_long and s_short in s_long and re.match(r"^(руб|за|до|от)\w*\s+", s_long, re.I):
                 return s_short
 
-    # 4. Побеждает модель с максимальной откалиброванной вероятностью
     return max(cands, key=lambda x: x[1])[0]
 
 
@@ -129,7 +116,6 @@ def run_ensemble(
         df["q2_sc_clip"] = df["llm_score"].clip(-10.0, 10.0)
         df["q3_sc_clip"] = df["qwen3_score"].clip(-10.0, 10.0)
 
-    # Platt scaling: калибровка сырых логитов в общую шкалу вероятностей [0, 1]
     y_val = (val["target"] != "NONE").astype(int)
     cal_qa = LogisticRegression().fit(val[["qa_sc_clip"]], y_val)
     cal_q2 = LogisticRegression().fit(val[["q2_sc_clip"]], y_val)
@@ -149,12 +135,10 @@ def run_ensemble(
             preds.append(span if (pe > thr and span != "NONE") else "NONE")
         return preds
 
-    print("=== Validation Performance (Platt-calibrated 3-Model Ensemble) ===")
     val_preds = predict_df(val)
     eval_stepik_macro_f1(val, val_preds, verbose=True)
 
     test["target_price"] = predict_df(test)
-    print("\n=== Predicted Price Share on Test (%) ===")
     print((test.assign(has=test["target_price"] != "NONE").groupby("vertical")["has"].mean() * 100).round(2))
 
     test[["chat_id", "target_price"]].to_csv(output_path, index=False, encoding="utf-8")

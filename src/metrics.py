@@ -9,9 +9,6 @@ def eval_stepik_macro_f1(
     target_col: str = "target",
     verbose: bool = True,
 ) -> tuple[float, dict[str, float]]:
-    """
-    Вычисляет Macro-F1 по четырём вертикалям с точным совпадением строки цены (exact match).
-    """
     df = df_true[["chat_id", "vertical", target_col]].copy()
     df["pred"] = list(preds)
 
